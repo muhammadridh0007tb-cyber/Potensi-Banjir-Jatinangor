@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SiGaBan — Sistem Informasi Genangan Banjir Jatinangor</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --merah: #E53E3E;
+    --kuning: #D69E2E;
+    --hijau: #276749;
+    --hijau-muda: #38A169;
+    --bg: #0B0F0E;
+    --bg2: #131917;
+    --bg3: #1A2320;
+    --card: #1E2B27;
+    --border: #2A3D37;
+    --text: #E8F0ED;
+    --muted: #8FA89F;
+    --accent: #4ADE80;
+    --font-display: 'Syne', sans-serif;
+    --font-body: 'Plus Jakarta Sans', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 999;
+    background: rgba(11,15,14,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; height: 56px;
+  }
+  .logo {
+    font-family: var(--font-display);
+    font-size: 18px; font-weight: 800; letter-spacing: -0.5px;
+    color: var(--accent);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--merah); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.6;transform:scale(0.8)} }
+
+  .status-live {
+    font-family: var(--font-mono); font-size: 11px;
+    color: var(--accent); display: flex; align-items: center; gap: 6px;
+  }
+  .status-live::before {
+    content:''; width:6px; height:6px; border-radius:50%; background:var(--accent);
+    animation: pulse 1.5s infinite;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 999;
+    background: rgba(19,25,23,0.97);
+    border-top: 1px solid var(--border);
+    display: flex;
+  }
+  .nav-btn {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; padding: 10px 4px 14px;
+    border: none; background: none; cursor: pointer;
+    color: var(--muted); font-family: var(--font-body); font-size: 10px; font-weight: 500;
+    transition: color .2s; position: relative;
+  }
+  .nav-btn.active { color: var(--accent); }
+  .nav-btn.active::before {
+    content:''; position:absolute; top:0; left:20%; right:20%; height:2px;
+    background:var(--accent); border-radius:0 0 4px 4px;
+  }
+  .nav-icon { font-size: 18px; line-height: 1; }
+
+  /* ── PAGES ── */
+  .page { display: none; padding-top: 56px; padding-bottom: 70px; min-height: 100vh; }
+  .page.active { display: block; }
+
+  /* ── PAGE 1: PETA ZONA ── */
+  #map { height: calc(100vh - 56px - 70px - 130px); min-height: 300px; }
+
+  .legend-strip {
+    background: var(--bg2); border-top: 1px solid var(--border);
+    padding: 12px 16px; display: flex; gap: 16px; overflow-x: auto;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+  .legend-item span { font-size: 12px; color: var(--muted); font-family: var(--font-mono); }
+
+  .kos-panel {
+    background: var(--bg2); border-top: 1px solid var(--border);
+    padding: 12px 16px; max-height: 150px; overflow-y: auto;
+  }
+  .kos-panel h3 { font-family: var(--font-display); font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .kos-list { display: flex; flex-direction: column; gap: 6px; }
+  .kos-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 10px; border-radius: 8px; background: var(--bg3);
+    border: 1px solid var(--border); font-size: 12px; cursor: pointer;
+    transition: border-color .2s;
+  }
+  .kos-item:hover { border-color: var(--accent); }
+  .kos-name { font-weight: 600; color: var(--text); }
+  .kos-detail { color: var(--muted); font-size: 11px; margin-top: 1px; }
+  .zona-badge {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+    padding: 2px 7px; border-radius: 20px;
+  }
+  .zona-tinggi { background: rgba(229,62,62,.2); color: #FC8181; border: 1px solid rgba(229,62,62,.3); }
+  .zona-sedang { background: rgba(214,158,46,.2); color: #F6C353; border: 1px solid rgba(214,158,46,.3); }
+  .zona-rendah { background: rgba(39,103,73,.3); color: #68D391; border: 1px solid rgba(56,161,105,.3); }
+
+  /* ── PAGE 2: REAL-TIME ── */
+  .page-content { padding: 16px; }
+  .realtime-header {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 20px; margin-bottom: 16px;
+  }
+  .realtime-header h2 { font-family: var(--font-display); font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+  .realtime-header p { color: var(--muted); font-size: 13px; }
+  .timestamp { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-top: 8px; }
+
+  .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .metric-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px;
+  }
+  .metric-label { font-size: 11px; color: var(--muted); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .5px; }
+  .metric-value { font-family: var(--font-display); font-size: 28px; font-weight: 800; margin: 4px 0 2px; }
+  .metric-unit { font-size: 11px; color: var(--muted); }
+  .metric-status { font-size: 11px; font-weight: 600; margin-top: 6px; }
+
+  .status-list { display: flex; flex-direction: column; gap: 8px; }
+  .status-row {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .status-row-left { display: flex; align-items: center; gap: 10px; }
+  .status-indicator { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .status-desa { font-weight: 600; font-size: 13px; }
+  .status-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .status-pct { font-family: var(--font-mono); font-size: 12px; }
+  .bar-wrap { width: 60px; height: 4px; background: var(--border); border-radius: 2px; margin-top: 4px; }
+  .bar-fill { height: 4px; border-radius: 2px; }
+
+  /* ── PAGE 3: PERLENGKAPAN ── */
+  .section-title {
+    font-family: var(--font-display); font-size: 22px; font-weight: 800;
+    margin-bottom: 4px;
+  }
+  .section-sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+
+  .checklist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px; }
+  .check-item {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; cursor: pointer; transition: border-color .2s;
+  }
+  .check-item.done { opacity: .5; }
+  .check-item.done .check-box { background: var(--hijau-muda); border-color: var(--hijau-muda); }
+  .check-item.done .check-box::after { opacity: 1; }
+  .check-box {
+    width: 20px; height: 20px; border-radius: 6px;
+    border: 1.5px solid var(--border); flex-shrink: 0; position: relative;
+    transition: all .2s;
+  }
+  .check-box::after {
+    content: '✓'; position: absolute; inset: 0; display: flex;
+    align-items: center; justify-content: center;
+    font-size: 11px; color: white; font-weight: 700; opacity: 0;
+    transition: opacity .2s;
+  }
+  .check-label { font-size: 13px; font-weight: 500; }
+  .check-note { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .toko-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+  .toko-list { display: flex; flex-direction: column; gap: 6px; }
+  .toko-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .toko-name { font-weight: 600; font-size: 13px; }
+  .toko-dist { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .toko-btn {
+    font-size: 11px; padding: 4px 10px; border-radius: 20px;
+    border: 1px solid var(--accent); color: var(--accent); background: none; cursor: pointer;
+    font-family: var(--font-body);
+  }
+
+  /* ── PAGE 4: PENGUNGSIAN ── */
+  .evak-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; margin-bottom: 10px;
+  }
+  .evak-name { font-family: var(--font-display); font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+  .evak-addr { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .evak-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .evak-tag {
+    font-size: 11px; padding: 3px 8px; border-radius: 20px;
+    background: var(--bg3); border: 1px solid var(--border); color: var(--muted);
+  }
+  .evak-dist-row { display: flex; justify-content: space-between; align-items: center; }
+  .evak-dist { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+  .evak-btn {
+    font-size: 11px; padding: 5px 12px; border-radius: 20px;
+    background: var(--accent); color: #0B0F0E; border: none; cursor: pointer;
+    font-weight: 600; font-family: var(--font-body);
+  }
+  .filter-row { display: flex; gap: 6px; margin-bottom: 12px; overflow-x: auto; }
+  .filter-chip {
+    white-space: nowrap; font-size: 12px; padding: 5px 12px; border-radius: 20px;
+    border: 1px solid var(--border); background: none; color: var(--muted); cursor: pointer;
+    font-family: var(--font-body); transition: all .2s;
+  }
+  .filter-chip.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+
+  /* ── PAGE 5: KONTAK ── */
+  .kontak-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .kontak-card {
+    border-radius: 16px; padding: 18px; display: flex; flex-direction: column; align-items: center;
+    gap: 8px; text-align: center; cursor: pointer; border: 1.5px solid transparent;
+    transition: transform .15s, border-color .2s; text-decoration: none;
+  }
+  .kontak-card:hover { transform: scale(1.02); }
+  .kontak-card.damkar { background: rgba(229,62,62,.12); border-color: rgba(229,62,62,.3); }
+  .kontak-card.sar    { background: rgba(214,158,46,.12); border-color: rgba(214,158,46,.3); }
+  .kontak-card.ambulans { background: rgba(66,153,225,.12); border-color: rgba(66,153,225,.3); }
+  .kontak-card.polisi { background: rgba(74,85,104,.2); border-color: rgba(74,85,104,.4); }
+  .kontak-icon { font-size: 32px; }
+  .kontak-name { font-family: var(--font-display); font-size: 14px; font-weight: 700; }
+  .kontak-num { font-family: var(--font-mono); font-size: 13px; }
+  .kontak-card.damkar .kontak-num { color: #FC8181; }
+  .kontak-card.sar .kontak-num { color: #F6C353; }
+  .kontak-card.ambulans .kontak-num { color: #63B3ED; }
+  .kontak-card.polisi .kontak-num { color: #A0AEC0; }
+
+  .kontak-tambahan { display: flex; flex-direction: column; gap: 8px; }
+  .kontak-list-item {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; display: flex; justify-content: space-between; align-items: center;
+    text-decoration: none;
+  }
+  .kontak-list-name { font-size: 13px; font-weight: 600; }
+  .kontak-list-sub { font-size: 11px; color: var(--muted); }
+  .kontak-list-num { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* ── LEAFLET CUSTOM ── */
+  .leaflet-container { background: #0e1813 !important; }
+  .custom-popup .leaflet-popup-content-wrapper {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+  }
+  .custom-popup .leaflet-popup-tip { background: var(--card); }
+  .popup-inner { padding: 4px 2px; }
+  .popup-nama { font-family: var(--font-display); font-size: 14px; font-weight: 700; color: var(--text); }
+  .popup-addr { font-size: 11px; color: var(--muted); margin: 3px 0 6px; }
+  .popup-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .popup-row b { color: var(--text); font-family: var(--font-mono); }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    SiGaBan
+  </div>
+  <div class="status-live">DATA LIVE · JATINANGOR</div>
+</header>
+
+<!-- ══ PAGE 1: PETA ZONA ══ -->
+<div class="page active" id="page-1">
+  <div id="map"></div>
+  <div class="legend-strip">
+    <div class="legend-item"><div class="legend-dot" style="background:#E53E3E"></div><span>Risiko Tinggi</span></div>
+    <div class="legend-item"><div class="legend-dot" style="background:#D69E2E"></div><span>Risiko Sedang</span></div>
+    <div class="legend-item"><div class="legend-dot" style="background:#276749"></div><span>Risiko Rendah</span></div>
+    <div class="legend-item"><div class="legend-dot" style="background:#4ADE80; border-radius:50%"></div><span>Lokasi Kos</span></div>
+  </div>
+  <div class="kos-panel">
+    <h3>Kos-kosan Terdaftar</h3>
+    <div class="kos-list" id="kos-list"></div>
+  </div>
+</div>
+
+<!-- ══ PAGE 2: REAL-TIME ══ -->
+<div class="page" id="page-2">
+  <div class="page-content">
+    <div class="realtime-header">
+      <h2>Status Banjir Real-Time</h2>
+      <p>Data berdasarkan curah hujan aktual & elevasi tiap desa</p>
+      <div class="timestamp" id="ts">—</div>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-label">Curah Hujan</div>
+        <div class="metric-value" id="m-hujan" style="color:#63B3ED">12.4</div>
+        <div class="metric-unit">mm / jam</div>
+        <div class="metric-status" style="color:#F6C353">⚠ Sedang</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Desa Waspada</div>
+        <div class="metric-value" id="m-desa" style="color:#FC8181">4</div>
+        <div class="metric-unit">dari 12 desa</div>
+        <div class="metric-status" style="color:#FC8181">● Perhatian</div>
+      </div>
+    </div>
+
+    <div class="status-list" id="status-list"></div>
+  </div>
+</div>
+
+<!-- ══ PAGE 3: PERLENGKAPAN ══ -->
+<div class="page" id="page-3">
+  <div class="page-content">
+    <div class="section-title">Perlengkapan Evakuasi</div>
+    <div class="section-sub">Centang item yang sudah kamu siapkan</div>
+    <div class="checklist" id="checklist"></div>
+
+    <div class="toko-title">🛒 Toko Terdekat di Jatinangor</div>
+    <div class="toko-list">
+      <div class="toko-card">
+        <div><div class="toko-name">Indomaret Jatinangor</div><div class="toko-dist">±0.3 km · Jl. Raya Jatinangor</div></div>
+        <button class="toko-btn">Maps</button>
+      </div>
+      <div class="toko-card">
+        <div><div class="toko-name">Alfamart Cisempur</div><div class="toko-dist">±0.7 km · Jl. Cisempur</div></div>
+        <button class="toko-btn">Maps</button>
+      </div>
+      <div class="toko-card">
+        <div><div class="toko-name">Pasar Tanjungsari</div><div class="toko-dist">±2.1 km · Alat darurat lengkap</div></div>
+        <button class="toko-btn">Maps</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PAGE 4: PENGUNGSIAN ══ -->
+<div class="page" id="page-4">
+  <div class="page-content">
+    <div class="section-title">Lokasi Pengungsian</div>
+    <div class="section-sub">Titik evakuasi aman saat banjir Jatinangor</div>
+    <div class="filter-row">
+      <button class="filter-chip active" onclick="filterEvak(this,'semua')">Semua</button>
+      <button class="filter-chip" onclick="filterEvak(this,'sekolah')">Sekolah</button>
+      <button class="filter-chip" onclick="filterEvak(this,'gedung')">Gedung</button>
+      <button class="filter-chip" onclick="filterEvak(this,'masjid')">Masjid</button>
+    </div>
+    <div id="evak-list"></div>
+  </div>
+</div>
+
+<!-- ══ PAGE 5: KONTAK DARURAT ══ -->
+<div class="page" id="page-5">
+  <div class="page-content">
+    <div class="section-title">Kontak Darurat</div>
+    <div class="section-sub">Hubungi segera saat kondisi darurat banjir</div>
+    <div class="kontak-grid">
+      <a href="tel:113" class="kontak-card damkar">
+        <div class="kontak-icon">🚒</div>
+        <div class="kontak-name">DAMKAR</div>
+        <div class="kontak-num">113</div>
+      </a>
+      <a href="tel:115" class="kontak-card ambulans">
+        <div class="kontak-icon">🚑</div>
+        <div class="kontak-name">Ambulans</div>
+        <div class="kontak-num">119</div>
+      </a>
+      <a href="tel:117" class="kontak-card sar">
+        <div class="kontak-icon">⛑️</div>
+        <div class="kontak-name">SAR / BPBD</div>
+        <div class="kontak-num">117</div>
+      </a>
+      <a href="tel:110" class="kontak-card polisi">
+        <div class="kontak-icon">🚓</div>
+        <div class="kontak-name">Polisi</div>
+        <div class="kontak-num">110</div>
+      </a>
+    </div>
+
+    <div class="kontak-tambahan">
+      <a href="tel:+622187788650" class="kontak-list-item">
+        <div><div class="kontak-list-name">BPBD Kab. Sumedang</div><div class="kontak-list-sub">Badan Penanggulangan Bencana Daerah</div></div>
+        <div class="kontak-list-num">022-877886</div>
+      </a>
+      <a href="tel:+62227272626" class="kontak-list-item">
+        <div><div class="kontak-list-name">RSUD Sumedang</div><div class="kontak-list-sub">Rumah sakit terdekat dari Jatinangor</div></div>
+        <div class="kontak-list-num">022-727262</div>
+      </a>
+      <a href="tel:+622187700900" class="kontak-list-item">
+        <div><div class="kontak-list-name">Puskesmas Jatinangor</div><div class="kontak-list-sub">Kesehatan & evakuasi medis</div></div>
+        <div class="kontak-list-num">022-8770090</div>
+      </a>
+      <a href="tel:+6226021222" class="kontak-list-item">
+        <div><div class="kontak-list-name">PMI Kab. Sumedang</div><div class="kontak-list-sub">Palang Merah Indonesia</div></div>
+        <div class="kontak-list-num">0260-21222</div>
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- ══ BOTTOM NAV ══ -->
+<nav>
+  <button class="nav-btn active" onclick="showPage(1,this)">
+    <div class="nav-icon">🗺️</div>Peta Zona
+  </button>
+  <button class="nav-btn" onclick="showPage(2,this)">
+    <div class="nav-icon">📡</div>Real-Time
+  </button>
+  <button class="nav-btn" onclick="showPage(3,this)">
+    <div class="nav-icon">🎒</div>Persiapan
+  </button>
+  <button class="nav-btn" onclick="showPage(4,this)">
+    <div class="nav-icon">🏫</div>Pengungsian
+  </button>
+  <button class="nav-btn" onclick="showPage(5,this)">
+    <div class="nav-icon">📞</div>Darurat
+  </button>
+</nav>
+
+<script>
+// ── DATA KOS (dari survei lapangan + koordinat GPS) ──
+// Format: { nama, alamat, desa, zona, harga, lat, lng }
+const datakos = [
+  { nama:"Kos Putra Cikeruh Asri", alamat:"Jl. Cikeruh No.12, Cikeruh", desa:"Cikeruh", zona:"sedang", harga:"Rp 600rb/bln", lat:-6.9238, lng:107.7694 },
+  { nama:"Kos Hegarmanah Indah", alamat:"Jl. Hegarmanah No.5", desa:"Hegarmanah", zona:"sedang", harga:"Rp 750rb/bln", lat:-6.9152, lng:107.7751 },
+  { nama:"Kos Sayang Baru", alamat:"Jl. Sayang No.28, Desa Sayang", desa:"Sayang", zona:"sedang", harga:"Rp 700rb/bln", lat:-6.9197, lng:107.7633 },
+  { nama:"Griya Cisempur", alamat:"Perum Cisempur Blok B2", desa:"Cisempur", zona:"sedang", harga:"Rp 800rb/bln", lat:-6.9318, lng:107.7598 },
+  { nama:"Kos Jatiroke Sejahtera", alamat:"Jl. Raya Jatiroke No.3", desa:"Jatiroke", zona:"sedang", harga:"Rp 550rb/bln", lat:-6.9276, lng:107.7812 },
+  { nama:"Kos Cipacing View", alamat:"Jl. Cipacing No.17", desa:"Cipacing", zona:"tinggi", harga:"Rp 450rb/bln", lat:-6.9344, lng:107.7554 },
+  { nama:"Kos Mekargalih Putra", alamat:"Jl. Mekargalih No.9", desa:"Mekargalih", zona:"tinggi", harga:"Rp 500rb/bln", lat:-6.9289, lng:107.7523 },
+  { nama:"Wisma Jatimukti", alamat:"Gg. Mawar No.2, Jatimukti", desa:"Jatimukti", zona:"rendah", harga:"Rp 900rb/bln", lat:-6.9098, lng:107.7715 },
+  { nama:"Kos Cileles Tenang", alamat:"Jl. Cileles No.7", desa:"Cileles", zona:"rendah", harga:"Rp 650rb/bln", lat:-6.9059, lng:107.7628 },
+  { nama:"Kos Cibesi Nyaman", alamat:"Jl. Cibesi Dalam No.4", desa:"Cibesi", zona:"rendah", harga:"Rp 700rb/bln", lat:-6.9131, lng:107.7848 },
+];
+
+// ── DATA DESA + RISIKO (dari jurnal TA Slamet Sugianto, 2022) ──
+const dataDesa = [
+  { nama:"Hegarmanah", zona:"sedang", luas_risiko:"342.22 ha", ancaman:"Tinggi", kerentanan:"Rendah", kapasitas:"Sedang", curah:14.2 },
+  { nama:"Cikeruh",     zona:"sedang", luas_risiko:"177.80 ha", ancaman:"Tinggi", kerentanan:"Rendah", kapasitas:"Sedang", curah:11.8 },
+  { nama:"Sayang",      zona:"sedang", luas_risiko:"171.08 ha", ancaman:"Tinggi", kerentanan:"Sedang", kapasitas:"Sedang", curah:13.1 },
+  { nama:"Cisempur",    zona:"sedang", luas_risiko:"170.51 ha", ancaman:"Tinggi", kerentanan:"Rendah", kapasitas:"Rendah", curah:16.4 },
+  { nama:"Jatiroke",    zona:"sedang", luas_risiko:"142.12 ha", ancaman:"Sedang", kerentanan:"Sedang", kapasitas:"Rendah", curah:9.7 },
+  { nama:"Cipacing",    zona:"tinggi", luas_risiko:"— ha", ancaman:"Tinggi", kerentanan:"Tinggi", kapasitas:"Sedang", curah:18.9 },
+  { nama:"Mekargalih",  zona:"tinggi", luas_risiko:"— ha", ancaman:"Tinggi", kerentanan:"Tinggi", kapasitas:"Sedang", curah:17.3 },
+  { nama:"Cintamulya",  zona:"sedang", luas_risiko:"2.72 ha",  ancaman:"Tinggi", kerentanan:"Rendah", kapasitas:"Rendah", curah:8.2 },
+  { nama:"Jatimukti",   zona:"rendah", luas_risiko:"0.26 ha",  ancaman:"Rendah", kerentanan:"Rendah", kapasitas:"Sedang", curah:6.1 },
+  { nama:"Cileles",     zona:"rendah", luas_risiko:"4.85 ha",  ancaman:"Rendah", kerentanan:"Rendah", kapasitas:"Tinggi", curah:5.4 },
+  { nama:"Cilayung",    zona:"rendah", luas_risiko:"— ha",     ancaman:"Rendah", kerentanan:"Rendah", kapasitas:"Tinggi", curah:4.9 },
+  { nama:"Cibesi",      zona:"rendah", luas_risiko:"— ha",     ancaman:"Rendah", kerentanan:"Rendah", kapasitas:"Sedang", curah:5.8 },
+];
+
+// ── DATA EVAKUASI ──
+const dataEvak = [
+  { nama:"Masjid Al-Ikhlas Jatinangor", alamat:"Jl. Raya Jatinangor No.8", dist:"0.5 km", tipe:"masjid", fasilitas:["Toilet","Air bersih","Mushola","Genset"], lat:-6.9215, lng:107.7701 },
+  { nama:"SDN Jatinangor 1", alamat:"Jl. Hegarmanah, Jatinangor", dist:"0.8 km", tipe:"sekolah", fasilitas:["Aula luas","Toilet","Akses kursi roda"], lat:-6.9168, lng:107.7742 },
+  { nama:"Gedung Serba Guna Kec. Jatinangor", alamat:"Kantor Kecamatan Jatinangor", dist:"1.1 km", tipe:"gedung", fasilitas:["Kapasitas 500 orang","Dapur umum","Toilet","Listrik"], lat:-6.9193, lng:107.7656 },
+  { nama:"SMPN 1 Jatinangor", alamat:"Jl. Cileles No.2, Jatinangor", dist:"1.4 km", tipe:"sekolah", fasilitas:["Aula","Lapangan","Toilet","Air bersih"], lat:-6.9074, lng:107.7635 },
+  { nama:"Masjid Nurul Huda Cikeruh", alamat:"Desa Cikeruh, Jatinangor", dist:"1.8 km", tipe:"masjid", fasilitas:["Toilet","Air bersih","Kipas angin"], lat:-6.9251, lng:107.7689 },
+  { nama:"Aula Desa Hegarmanah", alamat:"Kantor Desa Hegarmanah", dist:"2.0 km", tipe:"gedung", fasilitas:["Kapasitas 200 orang","Toilet"], lat:-6.9143, lng:107.7758 },
+];
+
+// ── DATA CHECKLIST ──
+const checklistData = [
+  { label:"Air minum botol (5 liter)", note:"Cukup untuk 3 hari", done:false },
+  { label:"Makanan siap saji (3 hari)", note:"Roti, biskuit, mi instan", done:false },
+  { label:"Senter & baterai cadangan", note:"Atau powerbank berkapasitas besar", done:false },
+  { label:"Obat-obatan pribadi", note:"Termasuk oralit & antiseptik", done:false },
+  { label:"Pakaian ganti (3 stel)", note:"Masukkan ke kantong kedap air", done:false },
+  { label:"Dokumen penting", note:"KTP, KTM, kartu BPJS — fotokopi & simpan di ziplock", done:false },
+  { label:"Uang tunai secukupnya", note:"ATM bisa tidak berfungsi saat banjir", done:false },
+  { label:"Jas hujan / poncho", note:"Satu per orang", done:false },
+  { label:"Alas kaki tahan air", note:"Sandal jepit atau sepatu boot", done:false },
+  { label:"Powerbank terisi penuh", note:"Minimal 10.000 mAh", done:false },
+];
+
+// ─────────────────────────────────────
+// NAVIGASI
+// ─────────────────────────────────────
+function showPage(n, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-'+n).classList.add('active');
+  btn.classList.add('active');
+  if (n === 1 && !mapInit) initMap();
+}
+
+// ─────────────────────────────────────
+// PETA LEAFLET
+// ─────────────────────────────────────
+let mapInit = false;
+let mapObj = null;
+
+// Warna zona per desa (berdasarkan hasil analisis TA)
+const zonaColor = { tinggi:'#E53E3E', sedang:'#D69E2E', rendah:'#276749' };
+
+// Perkiraan batas desa Jatinangor (simplified polygon — ganti dengan GeoJSON asli saat tersedia)
+const polygonDesa = [
+  { nama:"Cipacing",    zona:"tinggi", coords:[[-6.940,107.748],[-6.930,107.748],[-6.930,107.760],[-6.940,107.760]] },
+  { nama:"Mekargalih",  zona:"tinggi", coords:[[-6.930,107.748],[-6.925,107.748],[-6.925,107.758],[-6.930,107.758]] },
+  { nama:"Sayang",      zona:"sedang", coords:[[-6.918,107.756],[-6.912,107.756],[-6.912,107.772],[-6.918,107.772]] },
+  { nama:"Hegarmanah",  zona:"sedang", coords:[[-6.920,107.770],[-6.910,107.770],[-6.910,107.782],[-6.920,107.782]] },
+  { nama:"Cikeruh",     zona:"sedang", coords:[[-6.930,107.763],[-6.920,107.763],[-6.920,107.774],[-6.930,107.774]] },
+  { nama:"Cisempur",    zona:"sedang", coords:[[-6.936,107.754],[-6.926,107.754],[-6.926,107.764],[-6.936,107.764]] },
+  { nama:"Jatiroke",    zona:"sedang", coords:[[-6.934,107.774],[-6.922,107.774],[-6.922,107.786],[-6.934,107.786]] },
+  { nama:"Cintamulya",  zona:"sedang", coords:[[-6.936,107.764],[-6.928,107.764],[-6.928,107.772],[-6.936,107.772]] },
+  { nama:"Jatimukti",   zona:"rendah", coords:[[-6.914,107.766],[-6.907,107.766],[-6.907,107.778],[-6.914,107.778]] },
+  { nama:"Cileles",     zona:"rendah", coords:[[-6.910,107.757],[-6.902,107.757],[-6.902,107.768],[-6.910,107.768]] },
+  { nama:"Cilayung",    zona:"rendah", coords:[[-6.916,107.780],[-6.908,107.780],[-6.908,107.790],[-6.916,107.790]] },
+  { nama:"Cibesi",      zona:"rendah", coords:[[-6.920,107.778],[-6.910,107.778],[-6.910,107.790],[-6.920,107.790]] },
+];
+
+function initMap() {
+  mapInit = true;
+  mapObj = L.map('map', { zoomControl: false }).setView([-6.9213, 107.7707], 14);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution:'&copy; OpenStreetMap, CartoDB',
+    subdomains:'abcd', maxZoom:19
+  }).addTo(mapObj);
+
+  // Polygon desa dengan warna zona
+  polygonDesa.forEach(d => {
+    const color = zonaColor[d.zona];
+    L.polygon(d.coords, {
+      color, fillColor: color, fillOpacity: 0.35,
+      weight: 1.5, opacity: 0.8
+    }).bindPopup(`
+      <div class="popup-inner">
+        <div class="popup-nama">Desa ${d.nama}</div>
+        <div class="popup-addr">Kec. Jatinangor, Kab. Sumedang</div>
+        <div class="popup-row">Zona risiko: <b style="color:${color}">${d.zona.toUpperCase()}</b></div>
+      </div>
+    `, { className:'custom-popup' }).addTo(mapObj);
+  });
+
+  // Marker kos
+  datakos.forEach(k => {
+    const color = zonaColor[k.zona];
+    const icon = L.divIcon({
+      className:'',
+      html:`<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid white;box-shadow:0 0 6px ${color}"></div>`,
+      iconSize:[12,12], iconAnchor:[6,6]
+    });
+    L.marker([k.lat, k.lng], { icon }).bindPopup(`
+      <div class="popup-inner">
+        <div class="popup-nama">${k.nama}</div>
+        <div class="popup-addr">${k.alamat}</div>
+        <div class="popup-row">Zona: <b style="color:${color}">${k.zona.toUpperCase()}</b></div>
+        <div class="popup-row">Harga: <b>${k.harga}</b></div>
+        <div class="popup-row">Desa: <b>${k.desa}</b></div>
+      </div>
+    `, { className:'custom-popup' }).addTo(mapObj);
+  });
+
+  // Zoom control kanan bawah
+  L.control.zoom({ position:'bottomright' }).addTo(mapObj);
+}
+
+// Render daftar kos di bawah peta
+const kosList = document.getElementById('kos-list');
+datakos.forEach((k,i) => {
+  const d = document.createElement('div');
+  d.className = 'kos-item';
+  d.innerHTML = `
+    <div>
+      <div class="kos-name">${k.nama}</div>
+      <div class="kos-detail">${k.desa} · ${k.harga}</div>
+    </div>
+    <span class="zona-badge zona-${k.zona}">${k.zona.toUpperCase()}</span>
+  `;
+  d.onclick = () => {
+    showPage(1, document.querySelector('.nav-btn'));
+    document.querySelectorAll('.nav-btn').forEach((b,j) => b.classList.toggle('active', j===0));
+    if (mapObj) mapObj.flyTo([k.lat, k.lng], 16, { duration:1.2 });
+  };
+  kosList.appendChild(d);
+});
+
+// ─────────────────────────────────────
+// REAL-TIME (simulasi — ganti dengan fetch ke API BMKG)
+// ─────────────────────────────────────
+function renderStatus() {
+  document.getElementById('ts').textContent = 'Diperbarui: ' + new Date().toLocaleString('id-ID');
+
+  const list = document.getElementById('status-list');
+  list.innerHTML = '';
+  dataDesa.forEach(d => {
+    const color = d.zona === 'tinggi' ? '#FC8181' : d.zona === 'sedang' ? '#F6C353' : '#68D391';
+    const pct = Math.min(100, Math.round((d.curah / 25) * 100));
+    const el = document.createElement('div');
+    el.className = 'status-row';
+    el.innerHTML = `
+      <div class="status-row-left">
+        <div class="status-indicator" style="background:${color}"></div>
+        <div>
+          <div class="status-desa">Desa ${d.nama}</div>
+          <div class="status-sub">Ancaman: ${d.ancaman} · Kapasitas: ${d.kapasitas}</div>
+          <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-family:var(--font-mono);font-size:13px;color:${color}">${d.curah} mm/j</div>
+        <div class="status-pct" style="color:${color}">${d.zona.toUpperCase()}</div>
+      </div>
+    `;
+    list.appendChild(el);
+  });
+}
+renderStatus();
+setInterval(renderStatus, 30000);
+
+// ─────────────────────────────────────
+// CHECKLIST
+// ─────────────────────────────────────
+const cl = document.getElementById('checklist');
+checklistData.forEach((item, i) => {
+  const d = document.createElement('div');
+  d.className = 'check-item' + (item.done ? ' done' : '');
+  d.innerHTML = `<div class="check-box"></div><div><div class="check-label">${item.label}</div><div class="check-note">${item.note}</div></div>`;
+  d.onclick = () => { item.done = !item.done; d.classList.toggle('done', item.done); };
+  cl.appendChild(d);
+});
+
+// ─────────────────────────────────────
+// EVAKUASI
+// ─────────────────────────────────────
+let activeFilter = 'semua';
+function renderEvak() {
+  const cont = document.getElementById('evak-list');
+  cont.innerHTML = '';
+  dataEvak.filter(e => activeFilter === 'semua' || e.tipe === activeFilter).forEach(e => {
+    const d = document.createElement('div');
+    d.className = 'evak-card';
+    d.innerHTML = `
+      <div class="evak-name">${e.nama}</div>
+      <div class="evak-addr">📍 ${e.alamat}</div>
+      <div class="evak-tags">${e.fasilitas.map(f => `<span class="evak-tag">${f}</span>`).join('')}</div>
+      <div class="evak-dist-row">
+        <div class="evak-dist">${e.dist} dari Kampus ITB Jatinangor</div>
+        <button class="evak-btn" onclick="window.open('https://maps.google.com/?q=${e.lat},${e.lng}')">Navigasi</button>
+      </div>
+    `;
+    cont.appendChild(d);
+  });
+}
+function filterEvak(btn, tipe) {
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  activeFilter = tipe;
+  renderEvak();
+}
+renderEvak();
+
+// Init peta saat halaman load (page 1 aktif)
+initMap();
+</script>
+</body>
+</html>
